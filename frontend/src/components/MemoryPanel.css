@@ -1,0 +1,120 @@
+.memory-panel {
+  padding: 30px;
+}
+
+.memory-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 25px;
+}
+
+.memory-header h2 {
+  color: #333;
+  font-size: 28px;
+  margin: 0;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 60px 20px;
+  color: #999;
+  font-size: 16px;
+}
+
+.memories {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.memory-item {
+  display: flex;
+  gap: 15px;
+  padding: 20px;
+  background: white;
+  border: 2px solid #f0f0f0;
+  border-radius: 15px;
+  transition: all 0.3s ease;
+  animation: fadeIn 0.3s ease-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.memory-item:hover {
+  border-color: #f093fb;
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+  transform: translateY(-2px);
+}
+
+.memory-importance {
+  flex-shrink: 0;
+}
+
+.importance-badge {
+  display: inline-block;
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.importance-badge.high {
+  background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+  color: white;
+}
+
+.importance-badge.medium {
+  background: linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%);
+  color: #8b4513;
+}
+
+.importance-badge.low {
+  background: linear-gradient(135deg, #e0e0e0 0%, #c0c0c0 100%);
+  color: #666;
+}
+
+.memory-content {
+  flex: 1;
+}
+
+.memory-user,
+.memory-agent {
+  margin-bottom: 10px;
+  line-height: 1.6;
+}
+
+.memory-user {
+  color: #333;
+}
+
+.memory-user strong {
+  color: #667eea;
+}
+
+.memory-agent {
+  color: #555;
+}
+
+.memory-agent strong {
+  color: #f5576c;
+}
+
+.memory-time {
+  font-size: 12px;
+  color: #999;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #f0f0f0;
+}
