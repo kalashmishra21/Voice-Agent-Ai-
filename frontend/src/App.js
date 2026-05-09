@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import './App.css';
 import VoiceInput from './components/VoiceInput';
@@ -15,117 +15,101 @@ function App() {
   const [chatHistory, setChatHistory] = useState([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [activeTab, setActiveTab] = useState('chat');
+  const [todosLoading, setTodosLoading] = useState(true);
+  const [memoriesLoading, setMemoriesLoading] = useState(true);
+
+  const fetchTodos = useCallback(async () => {
+    try {
+      const response = await axios.get(`${API_BASE_URL}/todos`);
+      if (response.data.success) setTodos(response.data.todos);
+    } catch (error) {
+      console.error('Error fetching todos:', error);
+    } finally {
+      setTodosLoading(false);
+    }
+  }, []);
+
+  const fetchMemories = useCallback(async () => {
+    try {
+      const response = await axios.get(`${API_BASE_URL}/memories`);
+      if (response.data.success) setMemories(response.data.memories);
+    } catch (error) {
+      console.error('Error fetching memories:', error);
+    } finally {
+      setMemoriesLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     fetchTodos();
     fetchMemories();
-  }, []);
-
-  const fetchTodos = async () => {
-    try {
-      const response = await axios.get(`${API_BASE_URL}/todos`);
-      if (response.data.success) {
-        setTodos(response.data.todos);
-      }
-    } catch (error) {
-      console.error('Error fetching todos:', error);
-    }
-  };
-
-  const fetchMemories = async () => {
-    try {
-      const response = await axios.get(`${API_BASE_URL}/memories`);
-      if (response.data.success) {
-        setMemories(response.data.memories);
-      }
-    } catch (error) {
-      console.error('Error fetching memories:', error);
-    }
-  };
-
-  const handleTextSubmit = async (text) => {
-    if (!text.trim()) return;
-
-    setIsProcessing(true);
-    
-    // Add user message to chat
-    setChatHistory(prev => [...prev, { type: 'user', text }]);
-
-    try {
-      const response = await axios.post(`${API_BASE_URL}/process-text`, { text });
-      
-      if (response.data.success) {
-        // Add agent response to chat
-        setChatHistory(prev => [...prev, { type: 'agent', text: response.data.response }]);
-        
-        // Refresh todos and memories
-        await fetchTodos();
-        await fetchMemories();
-        
-        // Convert response to speech
-        const ttsResponse = await axios.post(`${API_BASE_URL}/text-to-speech`, {
-          text: response.data.response
-        });
-        
-        if (ttsResponse.data.success) {
-          playAudio(ttsResponse.data.audio);
-        }
-      }
-    } catch (error) {
-      console.error('Error processing text:', error);
-      setChatHistory(prev => [...prev, { 
-        type: 'error', 
-        text: 'Sorry, there was an error processing your request.' 
-      }]);
-    } finally {
-      setIsProcessing(false);
-    }
-  };
-
-  const handleVoiceSubmit = async (text) => {
-    // Voice input now sends text directly (using Web Speech API)
-    if (!text || !text.trim()) return;
-    
-    setIsProcessing(true);
-    
-    // Add user message to chat
-    setChatHistory(prev => [...prev, { type: 'user', text }]);
-
-    try {
-      const response = await axios.post(`${API_BASE_URL}/process-text`, { text });
-      
-      if (response.data.success) {
-        // Add agent response to chat
-        setChatHistory(prev => [...prev, { type: 'agent', text: response.data.response }]);
-        
-        // Refresh todos and memories
-        await fetchTodos();
-        await fetchMemories();
-        
-        // Convert response to speech
-        const ttsResponse = await axios.post(`${API_BASE_URL}/text-to-speech`, {
-          text: response.data.response
-        });
-        
-        if (ttsResponse.data.success) {
-          playAudio(ttsResponse.data.audio);
-        }
-      }
-    } catch (error) {
-      console.error('Error processing voice text:', error);
-      setChatHistory(prev => [...prev, { 
-        type: 'error', 
-        text: 'Sorry, there was an error processing your request.' 
-      }]);
-    } finally {
-      setIsProcessing(false);
-    }
-  };
+  }, [fetchTodos, fetchMemories]);
 
   const playAudio = (base64Audio) => {
     const audio = new Audio(`data:audio/mp3;base64,${base64Audio}`);
-    audio.play();
+    audio.play().catch(console.error);
   };
+
+  // Single shared handler for both text and voice input
+  const handleSubmit = async (text) => {
+    if (!text || !text.trim()) return;
+    setIsProcessing(true);
+
+    const timestamp = new Date().toISOString();
+    setChatHistory(prev => [...prev, { type: 'user', text, timestamp }]);
+
+    try {
+      const response = await axios.post(`${API_BASE_URL}/process-text`, { text });
+
+      if (response.data.success) {
+        const agentTimestamp = new Date().toISOString();
+        setChatHistory(prev => [...prev, {
+          type: 'agent',
+          text: response.data.response,
+          timestamp: agentTimestamp
+        }]);
+
+        await Promise.all([fetchTodos(), fetchMemories()]);
+
+        // TTS — non-blocking, failure is silent
+        axios.post(`${API_BASE_URL}/text-to-speech`, { text: response.data.response })
+          .then(ttsRes => { if (ttsRes.data.success) playAudio(ttsRes.data.audio); })
+          .catch(() => {});
+      }
+    } catch (error) {
+      console.error('Error processing input:', error);
+      setChatHistory(prev => [...prev, {
+        type: 'error',
+        text: error.response?.data?.error || 'Sorry, there was an error processing your request.',
+        timestamp: new Date().toISOString()
+      }]);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleClearChat = () => setChatHistory([]);
+
+  const handleToggleTodo = async (todoId, completed) => {
+    try {
+      await axios.patch(`${API_BASE_URL}/todos/${todoId}/complete`, { completed });
+      await fetchTodos();
+    } catch (error) {
+      console.error('Error toggling todo:', error);
+    }
+  };
+
+  const handleDeleteTodo = async (todoId) => {
+    try {
+      await axios.delete(`${API_BASE_URL}/todos/${todoId}`);
+      await fetchTodos();
+    } catch (error) {
+      console.error('Error deleting todo:', error);
+    }
+  };
+
+  const pendingCount = todos.filter(t => !t.completed).length;
+  const completedCount = todos.filter(t => t.completed).length;
 
   return (
     <div className="App">
@@ -137,20 +121,20 @@ function App() {
       <div className="container">
         <div className="main-panel">
           <div className="tabs">
-            <button 
-              className={activeTab === 'chat' ? 'active' : ''} 
+            <button
+              className={activeTab === 'chat' ? 'active' : ''}
               onClick={() => setActiveTab('chat')}
             >
               💬 Chat
             </button>
-            <button 
-              className={activeTab === 'todos' ? 'active' : ''} 
+            <button
+              className={activeTab === 'todos' ? 'active' : ''}
               onClick={() => setActiveTab('todos')}
             >
-              ✓ Todos
+              ✓ Todos {pendingCount > 0 && <span className="badge">{pendingCount}</span>}
             </button>
-            <button 
-              className={activeTab === 'memory' ? 'active' : ''} 
+            <button
+              className={activeTab === 'memory' ? 'active' : ''}
               onClick={() => setActiveTab('memory')}
             >
               🧠 Memory
@@ -160,13 +144,13 @@ function App() {
           <div className="tab-content">
             {activeTab === 'chat' && (
               <div className="chat-container">
-                <ChatHistory history={chatHistory} />
-                
+                <ChatHistory history={chatHistory} onClear={handleClearChat} />
+
                 <div className="input-section">
-                  <TextInput onSubmit={handleTextSubmit} disabled={isProcessing} />
+                  <TextInput onSubmit={handleSubmit} disabled={isProcessing} />
                   <div className="divider">OR</div>
-                  <VoiceInput onSubmit={handleVoiceSubmit} disabled={isProcessing} />
-                  
+                  <VoiceInput onSubmit={handleSubmit} disabled={isProcessing} />
+
                   {isProcessing && (
                     <div className="processing-indicator">
                       <div className="spinner"></div>
@@ -178,11 +162,21 @@ function App() {
             )}
 
             {activeTab === 'todos' && (
-              <TodoList todos={todos} onRefresh={fetchTodos} />
+              <TodoList
+                todos={todos}
+                loading={todosLoading}
+                onRefresh={fetchTodos}
+                onToggle={handleToggleTodo}
+                onDelete={handleDeleteTodo}
+              />
             )}
 
             {activeTab === 'memory' && (
-              <MemoryPanel memories={memories} onRefresh={fetchMemories} />
+              <MemoryPanel
+                memories={memories}
+                loading={memoriesLoading}
+                onRefresh={fetchMemories}
+              />
             )}
           </div>
         </div>
@@ -196,6 +190,7 @@ function App() {
               <li>"Mark task 1 as complete"</li>
               <li>"Delete task 2"</li>
               <li>"What did I tell you earlier?"</li>
+              <li>"Add urgent task: call the doctor"</li>
             </ul>
           </div>
 
@@ -204,13 +199,17 @@ function App() {
             <div className="stats">
               <div className="stat">
                 <span className="stat-value">{todos.length}</span>
-                <span className="stat-label">Total Todos</span>
+                <span className="stat-label">Total</span>
               </div>
-              <div className="stat">
-                <span className="stat-value">{todos.filter(t => t.completed).length}</span>
-                <span className="stat-label">Completed</span>
+              <div className="stat stat-pending">
+                <span className="stat-value">{pendingCount}</span>
+                <span className="stat-label">Pending</span>
               </div>
-              <div className="stat">
+              <div className="stat stat-done">
+                <span className="stat-value">{completedCount}</span>
+                <span className="stat-label">Done</span>
+              </div>
+              <div className="stat stat-memory">
                 <span className="stat-value">{memories.length}</span>
                 <span className="stat-label">Memories</span>
               </div>

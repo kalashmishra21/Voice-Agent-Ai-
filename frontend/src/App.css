@@ -33,12 +33,16 @@
   border-radius: 20px;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
+/* ---- Tabs ---- */
 .tabs {
   display: flex;
   background: #f8f9fa;
   border-bottom: 2px solid #e0e0e0;
+  flex-shrink: 0;
 }
 
 .tabs button {
@@ -51,6 +55,10 @@
   cursor: pointer;
   transition: all 0.3s ease;
   color: #666;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
 .tabs button:hover {
@@ -63,8 +71,23 @@
   border-bottom: 3px solid #667eea;
 }
 
+.badge {
+  background: #667eea;
+  color: white;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  min-width: 20px;
+  text-align: center;
+}
+
+/* ---- Tab content ---- */
 .tab-content {
-  min-height: 600px;
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .chat-container {
@@ -77,6 +100,7 @@
   padding: 20px;
   border-top: 2px solid #f0f0f0;
   background: #fafafa;
+  flex-shrink: 0;
 }
 
 .divider {
@@ -107,11 +131,10 @@
 }
 
 @keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
+  to { transform: rotate(360deg); }
 }
 
+/* ---- Info panel ---- */
 .info-panel {
   display: flex;
   flex-direction: column;
@@ -140,31 +163,37 @@
   padding: 10px 0;
   color: #666;
   border-bottom: 1px solid #f0f0f0;
+  font-size: 14px;
 }
 
 .info-card li:last-child {
   border-bottom: none;
 }
 
+/* ---- Stats ---- */
 .stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 15px;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
 }
 
 .stat {
   text-align: center;
-  padding: 15px;
+  padding: 14px 10px;
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   border-radius: 12px;
   color: white;
 }
 
+.stat-pending { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); }
+.stat-done    { background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); }
+.stat-memory  { background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%); }
+
 .stat-value {
   display: block;
-  font-size: 32px;
+  font-size: 28px;
   font-weight: 700;
-  margin-bottom: 5px;
+  margin-bottom: 4px;
 }
 
 .stat-label {
@@ -173,11 +202,11 @@
   opacity: 0.9;
 }
 
+/* ---- Responsive ---- */
 @media (max-width: 1024px) {
   .container {
     grid-template-columns: 1fr;
   }
-  
   .info-panel {
     flex-direction: row;
   }
@@ -187,12 +216,10 @@
   .App-header h1 {
     font-size: 32px;
   }
-  
   .info-panel {
     flex-direction: column;
   }
-  
   .stats {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, 1fr);
   }
 }

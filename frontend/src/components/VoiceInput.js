@@ -4,50 +4,51 @@ import './VoiceInput.css';
 function VoiceInput({ onSubmit, disabled }) {
   const [isRecording, setIsRecording] = useState(false);
   const [transcript, setTranscript] = useState('');
+  const [error, setError] = useState('');
   const recognitionRef = useRef(null);
+  const supported = 'webkitSpeechRecognition' in window || 'SpeechRecognition' in window;
 
   useEffect(() => {
-    // Check if browser supports Web Speech API
-    if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
-      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      recognitionRef.current = new SpeechRecognition();
-      recognitionRef.current.continuous = false;
-      recognitionRef.current.interimResults = false;
-      recognitionRef.current.lang = 'en-US';
+    if (!supported) return;
 
-      recognitionRef.current.onresult = (event) => {
-        const text = event.results[0][0].transcript;
-        setTranscript(text);
-        setIsRecording(false);
-        // Submit the text directly (no audio file needed!)
-        onSubmit(text);
-      };
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const recognition = new SpeechRecognition();
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.lang = 'en-US';
 
-      recognitionRef.current.onerror = (event) => {
-        console.error('Speech recognition error:', event.error);
-        setIsRecording(false);
-        alert(`Voice recognition error: ${event.error}. Please try again or use text input.`);
-      };
+    recognition.onresult = (event) => {
+      const text = event.results[0][0].transcript;
+      setTranscript(text);
+      setIsRecording(false);
+      setError('');
+      onSubmit(text);
+    };
 
-      recognitionRef.current.onend = () => {
-        setIsRecording(false);
+    recognition.onerror = (event) => {
+      setIsRecording(false);
+      const messages = {
+        'not-allowed': 'Microphone access denied. Please allow microphone permissions.',
+        'no-speech': 'No speech detected. Please try again.',
+        'network': 'Network error. Check your connection.',
       };
-    }
-  }, [onSubmit]);
+      setError(messages[event.error] || `Voice error: ${event.error}. Try again or use text input.`);
+    };
+
+    recognition.onend = () => setIsRecording(false);
+
+    recognitionRef.current = recognition;
+  }, [onSubmit, supported]);
 
   const startRecording = () => {
-    if (!recognitionRef.current) {
-      alert('Voice recognition is not supported in your browser. Please use text input instead.');
-      return;
-    }
-
+    if (!recognitionRef.current) return;
+    setTranscript('');
+    setError('');
     try {
-      setTranscript('');
       recognitionRef.current.start();
       setIsRecording(true);
-    } catch (error) {
-      console.error('Error starting recognition:', error);
-      alert('Could not start voice recognition. Please try again.');
+    } catch (e) {
+      setError('Could not start voice recognition. Please try again.');
     }
   };
 
@@ -58,26 +59,40 @@ function VoiceInput({ onSubmit, disabled }) {
     }
   };
 
+  if (!supported) {
+    return (
+      <div className="voice-input">
+        <p className="voice-unsupported">
+          🚫 Voice input is not supported in this browser. Please use Chrome or Edge.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="voice-input">
       <button
         className={`voice-button ${isRecording ? 'recording' : ''}`}
         onClick={isRecording ? stopRecording : startRecording}
         disabled={disabled}
+        aria-label={isRecording ? 'Stop recording' : 'Start voice input'}
       >
         {isRecording ? (
-          <>
-            <span className="pulse"></span>
-            🎙️ Listening...
-          </>
+          <><span className="pulse"></span>🎙️ Listening… (click to stop)</>
         ) : (
-          <>
-            🎤 Start Voice Input
-          </>
+          <>🎤 Start Voice Input</>
         )}
       </button>
-      {isRecording && <p className="recording-hint">Speak now... (will auto-stop)</p>}
-      {transcript && <p className="transcript-hint">Heard: "{transcript}"</p>}
+
+      {isRecording && (
+        <p className="recording-hint">Speak now — will auto-stop when you pause.</p>
+      )}
+      {transcript && !isRecording && (
+        <p className="transcript-hint">✅ Heard: "{transcript}"</p>
+      )}
+      {error && (
+        <p className="voice-error" role="alert">{error}</p>
+      )}
     </div>
   );
 }

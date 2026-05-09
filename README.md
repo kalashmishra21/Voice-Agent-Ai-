@@ -1,344 +1,271 @@
-# Voice-Based AI Agent with Memory & Tools
+# 🎤 Voice AI Agent
 
-A complete voice-enabled AI agent that manages a To-Do list using tools and remembers important past interactions. Built with Python Flask backend and React frontend.
+A full-stack, voice-enabled AI assistant that manages your to-do list and remembers important conversations — built with **Python Flask**, **Google Gemini 1.5 Flash**, and **React**.
 
-## 🎯 Features
+[![Python](https://img.shields.io/badge/Python-3.8%2B-blue?logo=python)](https://python.org)
+[![React](https://img.shields.io/badge/React-18-61DAFB?logo=react)](https://reactjs.org)
+[![Gemini](https://img.shields.io/badge/Gemini-1.5%20Flash-orange?logo=google)](https://aistudio.google.com)
+[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
-### Core Functionality
-- 🎤 **Voice Interface**: Real-time voice input with speech-to-text conversion
-- 🔊 **Text-to-Speech**: Natural voice responses using Google TTS
-- ✅ **Todo Management**: Complete CRUD operations (Create, Read, Update, Delete)
-- 🧠 **Memory System**: Intelligent storage and recall of important conversations
-- 🤖 **Smart Agent**: Context-aware decision making using Google Gemini AI
-- 💬 **Chat Interface**: Dual input modes (text and voice)
+---
 
-### Technical Features
-- ⚛️ **Modern React UI**: Responsive, animated interface
-- 🐍 **Flask REST API**: Clean, well-structured backend
-- 🎨 **Beautiful Design**: Gradient themes and smooth animations
-- 📊 **Real-time Stats**: Live todo and memory tracking
-- 🔄 **Auto-refresh**: Synchronized data across components
+## ✨ Features
+
+| Category | Details |
+|---|---|
+| 🎤 Voice Input | Browser-native Web Speech API — no extra setup |
+| 🔊 Voice Output | Google TTS converts every agent reply to audio |
+| ✅ Todo Management | Full CRUD — add, list, complete, delete via voice or text |
+| 🧠 Memory System | Stores important interactions with importance levels; auto-prunes at 100 entries |
+| 🤖 Smart Agent | Gemini native **function calling** — no brittle keyword matching |
+| 🔄 API Key Rotation | Automatically rotates across multiple Gemini keys on rate-limit |
+| 💬 Chat Interface | Timestamped messages, clear-chat button, smooth animations |
+| 📊 Live Stats | Real-time pending / completed / memory counters |
+| 🖱️ Interactive Todos | Click to complete or delete directly from the UI |
+| 🔒 Thread-safe Storage | File locking prevents JSON corruption under concurrent requests |
+
+---
 
 ## 📁 Project Structure
 
 ```
-voice-ai-agent/
+Voice-Agent-Ai/
 ├── backend/
-│   ├── app.py              # Flask API server with all endpoints
-│   ├── agent.py            # AI agent with decision-making logic
-│   ├── tools.py            # Todo CRUD operations
-│   ├── memory.py           # Memory storage and retrieval
-│   ├── main.py             # Entry point for backend
-│   ├── test_system.py      # Comprehensive testing suite
+│   ├── app.py              # Flask REST API (all endpoints)
+│   ├── agent.py            # Gemini agent with native function calling
+│   ├── tools.py            # Todo CRUD with thread-safe JSON storage
+│   ├── memory.py           # Memory storage, search, pruning
+│   ├── main.py             # Server entry point
+│   ├── test_system.py      # Full test suite
 │   ├── requirements.txt    # Python dependencies
-│   ├── .env.example        # Environment variables template
-│   └── .env                # Your API keys (create this)
+│   ├── .env.example        # Environment variable template
+│   └── .env                # Your API keys (never commit this)
 ├── frontend/
 │   ├── public/
-│   │   └── index.html      # HTML template
-│   ├── src/
-│   │   ├── components/     # React components
-│   │   │   ├── ChatHistory.js      # Chat display
-│   │   │   ├── VoiceInput.js       # Voice recording
-│   │   │   ├── TextInput.js        # Text input
-│   │   │   ├── TodoList.js         # Todo display
-│   │   │   └── MemoryPanel.js      # Memory display
-│   │   ├── App.js          # Main application
-│   │   ├── App.css         # Main styles
-│   │   ├── index.js        # Entry point
-│   │   └── index.css       # Global styles
-│   └── package.json        # Node dependencies
-├── setup.sh / setup.bat    # Setup scripts
-├── run.sh / run.bat        # Run scripts
-└── README.md               # This file
+│   │   └── index.html
+│   └── src/
+│       ├── components/
+│       │   ├── ChatHistory.js / .css   # Chat display with timestamps
+│       │   ├── VoiceInput.js / .css    # Voice recording + inline errors
+│       │   ├── TextInput.js / .css     # Text input form
+│       │   ├── TodoList.js / .css      # Interactive todo list + skeletons
+│       │   └── MemoryPanel.js / .css   # Memory viewer + skeletons
+│       ├── App.js           # Root component
+│       ├── App.css          # Layout & theme
+│       ├── index.js         # React entry point
+│       └── index.css        # Global styles + scrollbar
+├── setup.bat               # One-click Windows setup
+├── run.bat                 # One-click Windows start
+└── README.md
 ```
+
+---
 
 ## 🚀 Quick Start
 
 ### Prerequisites
-- Python 3.8 or higher
-- Node.js 14 or higher
-- Google API Key (for Gemini AI)
 
-### Installation
+- Python **3.8+**
+- Node.js **14+**
+- A [Google Gemini API key](https://aistudio.google.com/app/apikey) (free tier works)
 
-#### Windows
-```bash
-# Run setup script
+---
+
+### Windows (one-click)
+
+```bat
+:: 1. Run setup (creates venv, installs deps)
 setup.bat
 
-# Edit backend/.env and add your Google API key
-# GOOGLE_API_KEY=your_api_key_here
+:: 2. Add your API key
+notepad backend\.env
 
-# Start both servers
+:: 3. Start both servers
 run.bat
 ```
 
-#### Linux/Mac
-```bash
-# Make scripts executable
-chmod +x setup.sh run.sh
-
-# Run setup script
-./setup.sh
-
-# Edit backend/.env and add your Google API key
-# GOOGLE_API_KEY=your_api_key_here
-
-# Start both servers
-./run.sh
-```
+---
 
 ### Manual Setup
 
-#### Backend Setup
+#### Backend
+
 ```bash
 cd backend
 
-# Create virtual environment
+# Create and activate virtual environment
 python -m venv venv
-
-# Activate virtual environment
-# Windows:
-venv\Scripts\activate
-# Linux/Mac:
-source venv/bin/activate
+venv\Scripts\activate          # Windows
+# source venv/bin/activate     # Linux / Mac
 
 # Install dependencies
 pip install -r requirements.txt
 
-# Create .env file
+# Configure environment
 cp .env.example .env
-# Edit .env and add your GOOGLE_API_KEY
+# Edit .env and set GOOGLE_API_KEYS=your_key_here
 
-# Run backend
+# Start server
 python main.py
 ```
 
-#### Frontend Setup
+#### Frontend
+
 ```bash
 cd frontend
-
-# Install dependencies
 npm install
-
-# Start development server
 npm start
 ```
 
-## 🎮 Usage
+Open **http://localhost:3000** in your browser.
 
-### Voice Commands Examples
-- **Add Todo**: "Add a task to buy groceries"
-- **List Todos**: "Show me all my todos"
-- **Update Todo**: "Mark task 1 as complete"
-- **Delete Todo**: "Delete task 2"
-- **Memory**: "Remember that my favorite color is blue"
-- **Recall**: "What did I tell you earlier?"
+---
 
-### Text Commands
-You can type any of the above commands instead of using voice input.
+## 🎮 Usage Examples
 
-## 🧪 Testing
+| Voice / Text Command | What happens |
+|---|---|
+| "Add a task to buy groceries" | Creates a medium-priority todo |
+| "Add urgent task: call the doctor" | Creates a high-priority todo |
+| "Show me all my todos" | Lists every todo |
+| "Show pending tasks" | Lists only incomplete todos |
+| "Mark task 3 as complete" | Marks todo #3 done |
+| "Delete task 2" | Removes todo #2 |
+| "Remember that I prefer dark mode" | Stores a high-importance memory |
+| "What did I tell you earlier?" | Agent recalls recent context |
 
-### Run Comprehensive Tests
-```bash
-cd backend
+You can also **click the checkbox** on any todo to toggle it, or hover and click 🗑️ to delete it directly.
 
-# Activate virtual environment
-source venv/bin/activate  # or venv\Scripts\activate on Windows
+---
 
-# Make sure backend server is running in another terminal
-python main.py
+## 📡 API Reference
 
-# In a new terminal, run tests
-python test_system.py
+### Health
+```
+GET  /api/health
 ```
 
-### Test Coverage
-- ✅ Backend health check
-- ✅ Tools module (CRUD operations)
-- ✅ Memory system (storage and retrieval)
-- ✅ Text processing API
-- ✅ Text-to-speech conversion
-- ✅ Todos endpoint
-- ✅ Memories endpoint
-- ✅ Complete CRUD workflow
-- ✅ Memory recall functionality
-
-## 📡 API Endpoints
-
-### Health Check
-```
-GET /api/health
-```
-
-### Process Text Input
+### Chat
 ```
 POST /api/process-text
 Body: { "text": "your message" }
-Response: { "response": "agent response", "success": true }
-```
-
-### Process Voice Input
-```
-POST /api/process-voice
-Body: FormData with audio file
-Response: { "user_input": "transcribed text", "response": "agent response", "audio": "base64", "success": true }
+Response: { "response": "...", "success": true }
 ```
 
 ### Text-to-Speech
 ```
 POST /api/text-to-speech
-Body: { "text": "text to convert" }
-Response: { "audio": "base64 audio", "success": true }
+Body: { "text": "text to speak" }
+Response: { "audio": "<base64 mp3>", "success": true }
 ```
 
-### Get Todos
+### Todos
 ```
-GET /api/todos
-Response: { "todos": [...], "success": true }
+GET    /api/todos
+PATCH  /api/todos/<id>/complete   Body: { "completed": true }
+DELETE /api/todos/<id>
 ```
 
-### Get Memories
+### Memories
 ```
 GET /api/memories
-Response: { "memories": [...], "success": true }
 ```
-
-## 🛠️ Technologies Used
-
-### Backend
-- **Flask** - Web framework
-- **Google Generative AI (Gemini)** - AI model for intelligent responses
-- **SpeechRecognition** - Speech-to-text conversion
-- **gTTS** - Text-to-speech synthesis
-- **Flask-CORS** - Cross-origin resource sharing
-- **Python-dotenv** - Environment variable management
-
-### Frontend
-- **React** - UI framework
-- **Axios** - HTTP client
-- **Web Audio API** - Voice recording
-- **CSS3** - Modern styling with gradients and animations
-
-## 🎨 Features Breakdown
-
-### 1. Voice Interface (20%)
-- Real-time voice recording using Web Audio API
-- Speech-to-text using Google Speech Recognition
-- Text-to-speech using Google TTS
-- Visual feedback during recording
-
-### 2. Tool Usage - CRUD (25%)
-- **Create**: Add new todos with priority levels
-- **Read**: List all todos or filter by status
-- **Update**: Mark todos as complete or update details
-- **Delete**: Remove todos by ID
-- Persistent storage using JSON files
-
-### 3. Memory Implementation (20%)
-- Store important user interactions
-- Importance levels (high, medium, low)
-- Search functionality
-- Context-aware recall
-- Recent memory summaries
-
-### 4. Prompt Quality (15%)
-- Well-crafted system prompt for agent behavior
-- Context injection from memory
-- Natural language understanding
-- Tool vs conversation decision making
-
-### 5. Code Structure (10%)
-- Clean separation of concerns
-- Modular architecture
-- Comprehensive error handling
-- Type hints and documentation
-
-### 6. Demo Clarity (10%)
-- Intuitive user interface
-- Real-time feedback
-- Clear visual indicators
-- Helpful usage examples
-
-## 🔧 Configuration
-
-### Environment Variables
-Create `backend/.env` file:
-```env
-GOOGLE_API_KEY=your_google_api_key_here
-```
-
-### Get Google API Key
-1. Go to [Google AI Studio](https://makersuite.google.com/app/apikey)
-2. Create a new API key
-3. Copy and paste into `.env` file
-
-## 📊 Data Storage
-
-### Todos Storage
-- File: `backend/todos.json`
-- Format: JSON array of todo objects
-- Fields: id, task, priority, completed, created_at
-
-### Memory Storage
-- File: `backend/memory.json`
-- Format: JSON array of memory objects
-- Fields: id, user_input, agent_response, importance, timestamp
-
-## 🐛 Troubleshooting
-
-### Backend Issues
-- **Port 5000 already in use**: Change port in `backend/app.py`
-- **Google API errors**: Check your API key in `.env`
-- **Module not found**: Activate virtual environment and reinstall dependencies
-
-### Frontend Issues
-- **Port 3000 already in use**: React will prompt to use another port
-- **Cannot connect to backend**: Ensure backend is running on port 5000
-- **Microphone not working**: Check browser permissions
-
-### Voice Issues
-- **Speech recognition fails**: Check internet connection (Google API required)
-- **No audio output**: Check browser audio permissions
-- **Poor recognition**: Speak clearly and reduce background noise
-
-## 🚀 Deployment
-
-### Backend Deployment
-- Use Gunicorn for production: `gunicorn app:app`
-- Set environment variables on hosting platform
-- Use PostgreSQL instead of JSON files for production
-
-### Frontend Deployment
-```bash
-cd frontend
-npm run build
-# Deploy the build folder to your hosting service
-```
-
-## 📝 License
-
-MIT License - Feel free to use this project for learning and development.
-
-## 🤝 Contributing
-
-This is an assignment project, but suggestions and improvements are welcome!
-
-## 📧 Support
-
-For issues and questions, please check the troubleshooting section or create an issue in the repository.
-
-## 🎓 Assignment Criteria Met
-
-✅ Voice interaction (20%) - Complete voice input/output system
-✅ Tool usage CRUD (25%) - Full todo management with all operations
-✅ Memory implementation (20%) - Intelligent memory storage and recall
-✅ Prompt quality (15%) - Well-designed agent prompt with context awareness
-✅ Code structure (10%) - Clean, modular, well-documented code
-✅ Demo clarity (10%) - Intuitive UI with clear functionality
 
 ---
 
-**Built with ❤️ for AI Agent Development**
+## 🧪 Running Tests
+
+```bash
+# Terminal 1 — start the backend
+cd backend
+venv\Scripts\activate
+python main.py
+
+# Terminal 2 — run the test suite
+cd backend
+python test_system.py
+```
+
+Tests cover: health check, todo CRUD, ID uniqueness, toggle/delete via REST, memory storage, text processing validation, TTS, and input guards.
+
+---
+
+## 🛠️ Tech Stack
+
+### Backend
+| Library | Purpose |
+|---|---|
+| Flask 3 | REST API framework |
+| google-generativeai 0.8 | Gemini 1.5 Flash with native function calling |
+| gTTS | Text-to-speech synthesis |
+| python-dotenv | Environment variable management |
+
+### Frontend
+| Library | Purpose |
+|---|---|
+| React 18 | UI framework |
+| Axios | HTTP client |
+| Web Speech API | Browser-native voice input |
+| CSS3 | Gradients, animations, skeleton loaders |
+
+---
+
+## ⚙️ Configuration
+
+`backend/.env`:
+
+```env
+# Comma-separated — rotates automatically on rate limit
+GOOGLE_API_KEYS=key1,key2,key3
+```
+
+Get a free key at [Google AI Studio](https://aistudio.google.com/app/apikey).
+
+---
+
+## 🐛 Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `No API keys found` | Check `backend/.env` has `GOOGLE_API_KEYS=...` |
+| Port 5000 in use | Change port in `backend/app.py` and `run.bat` |
+| Port 3000 in use | React will prompt to use another port automatically |
+| Microphone not working | Allow microphone in browser permissions |
+| Voice not recognised | Use Chrome or Edge (Web Speech API required) |
+| `Module not found` | Activate venv and re-run `pip install -r requirements.txt` |
+
+---
+
+## 🚢 Deployment
+
+### Backend (production)
+```bash
+pip install gunicorn
+gunicorn -w 4 app:app
+```
+> For production, replace JSON file storage with PostgreSQL or SQLite.
+
+### Frontend
+```bash
+cd frontend
+npm run build
+# Deploy the /build folder to Vercel, Netlify, or any static host
+```
+
+---
+
+## 📝 License
+
+MIT — free to use, modify, and distribute.
+
+---
+
+## 👤 Author
+
+**Kalash Mishra**  
+📧 kalashji21@gmail.com  
+🔗 [github.com/kalashmishra21](https://github.com/kalashmishra21)
+
+---
+
+*Built with ❤️ using Google Gemini, Flask, and React*
