@@ -37,7 +37,7 @@ class VoiceAgent:
     def _configure_model(self):
         genai.configure(api_key=self.api_keys[self.current_key_index])
         self.model = genai.GenerativeModel(
-            model_name='gemini-2.0-flash',
+            model_name='gemini-2.5-flash-lite',
             system_instruction=SYSTEM_PROMPT
         )
         print(f"✓ Using API key #{self.current_key_index + 1}")
