@@ -1,26 +1,32 @@
 import google.generativeai as genai
 import os
 import time
+import json
 from dotenv import load_dotenv
 from tools import TodoTools
 from memory import MemorySystem
 
 load_dotenv()
 
-SYSTEM_PROMPT = """You are a helpful voice-based AI assistant that manages a To-Do list and remembers important user interactions.
+SYSTEM_PROMPT = """You are a helpful AI assistant that manages a To-Do list and remembers conversations.
 
-Your capabilities:
-1. Manage todos: add, list, update, and delete tasks using the provided tools.
-2. Remember important past conversations and user preferences.
-3. Respond conversationally when no tool is needed.
+When the user wants to manage todos, respond with a JSON action block like this:
+{"action": "add_todo", "task": "buy groceries", "priority": "medium"}
+{"action": "list_todos"}
+{"action": "list_todos", "filter_completed": false}
+{"action": "update_todo", "todo_id": 1, "completed": true}
+{"action": "delete_todo", "todo_id": 2}
+
+For normal conversation, just reply naturally without any JSON.
 
 Rules:
-- Always use the correct tool when the user wants to manage their todo list.
-- When listing todos, always call list_todos — never make up task names.
-- Be friendly, concise, and helpful.
-- After calling a tool, summarise the result naturally in one or two sentences.
-- Never expose raw JSON or internal IDs unless the user asks.
-"""
+- Use add_todo when user wants to add/create a task
+- Use list_todos when user wants to see tasks
+- Use update_todo when user wants to complete/mark/update a task
+- Use delete_todo when user wants to delete/remove a task
+- For everything else, just chat normally
+- Be friendly and concise
+- After a tool action, confirm what was done in one sentence"""
 
 
 class VoiceAgent:
@@ -36,139 +42,91 @@ class VoiceAgent:
         self.memory = MemorySystem()
         self._configure_model()
 
-    # ------------------------------------------------------------------ #
-    #  API key management                                                  #
-    # ------------------------------------------------------------------ #
-
     def _configure_model(self):
         genai.configure(api_key=self.api_keys[self.current_key_index])
-
-        # Build Gemini-native function declarations from tool definitions
-        tool_defs = self.tools.get_tool_definitions()
-        gemini_tools = [
-            genai.protos.Tool(
-                function_declarations=[
-                    genai.protos.FunctionDeclaration(
-                        name=t['name'],
-                        description=t['description'],
-                        parameters=genai.protos.Schema(
-                            type=genai.protos.Type.OBJECT,
-                            properties={
-                                k: self._schema_prop(v)
-                                for k, v in t['parameters'].get('properties', {}).items()
-                            },
-                            required=t['parameters'].get('required', [])
-                        )
-                    )
-                    for t in tool_defs
-                ]
-            )
-        ]
-
         self.model = genai.GenerativeModel(
-            model_name='gemini-1.5-flash',
-            tools=gemini_tools,
+            model_name='gemini-2.0-flash',
             system_instruction=SYSTEM_PROMPT
         )
         print(f"✓ Using API key #{self.current_key_index + 1}")
-
-    def _schema_prop(self, prop: dict):
-        """Convert a JSON-schema property dict to a Gemini Schema object"""
-        type_map = {
-            'string': genai.protos.Type.STRING,
-            'integer': genai.protos.Type.INTEGER,
-            'boolean': genai.protos.Type.BOOLEAN,
-            'number': genai.protos.Type.NUMBER,
-        }
-        kwargs = {'type': type_map.get(prop.get('type', 'string'), genai.protos.Type.STRING)}
-        if 'description' in prop:
-            kwargs['description'] = prop['description']
-        if 'enum' in prop:
-            kwargs['enum'] = prop['enum']
-        return genai.protos.Schema(**kwargs)
 
     def _rotate_key(self):
         self.current_key_index = (self.current_key_index + 1) % len(self.api_keys)
         self._configure_model()
         print(f"🔄 Rotated to API key #{self.current_key_index + 1}")
 
-    # ------------------------------------------------------------------ #
-    #  Main entry point                                                    #
-    # ------------------------------------------------------------------ #
-
     def process_input(self, user_input: str, retry_count: int = 0) -> str:
-        """Process user input using Gemini native function calling"""
         try:
             context = self.memory.get_context_summary()
             prompt = f"{context}\n\nUser: {user_input}"
 
-            chat = self.model.start_chat()
-            response = chat.send_message(prompt)
+            response = self.model.generate_content(prompt)
+            response_text = response.text.strip()
 
-            # Handle function calls in a loop (model may chain calls)
-            max_rounds = 5
-            rounds = 0
-            while response.candidates and rounds < max_rounds:
-                rounds += 1
-                part = response.candidates[0].content.parts[0]
+            # Check if model returned a JSON action
+            tool_result = self._try_execute_action(response_text)
 
-                if not hasattr(part, 'function_call') or not part.function_call.name:
-                    break  # No more tool calls — we have the final text
-
-                fn_call = part.function_call
-                tool_name = fn_call.name
-                # Convert MapComposite to plain dict
-                params = {k: v for k, v in fn_call.args.items()}
-
-                print(f"🔧 Calling tool: {tool_name}({params})")
-                tool_result = self.tools.execute_tool(tool_name, params)
-                print(f"   Result: {tool_result}")
-
-                # Send tool result back to model
-                response = chat.send_message(
-                    genai.protos.Content(
-                        parts=[genai.protos.Part(
-                            function_response=genai.protos.FunctionResponse(
-                                name=tool_name,
-                                response={'result': tool_result}
-                            )
-                        )],
-                        role='user'
-                    )
+            if tool_result:
+                # Get a natural language response about the tool result
+                followup = self.model.generate_content(
+                    f"Tool result: {tool_result}\nUser asked: {user_input}\n"
+                    f"Give a short friendly confirmation in one sentence."
                 )
+                final = followup.text.strip()
+            else:
+                final = response_text
 
-            # Extract final text response
-            final_text = self._extract_text(response)
-            self._store_if_important(user_input, final_text)
-            return final_text
+            self._store_if_important(user_input, final)
+            return final
 
         except Exception as e:
             err = str(e)
-            if ('429' in err or 'quota' in err.lower() or 'rate' in err.lower()) \
-                    and retry_count < len(self.api_keys):
-                print(f"⚠️  Rate limit — rotating key (attempt {retry_count + 1})")
-                self._rotate_key()
-                time.sleep(1)
-                return self.process_input(user_input, retry_count + 1)
+            if ('429' in err or 'quota' in err.lower() or 'rate' in err.lower()):
+                if retry_count < len(self.api_keys):
+                    print(f"⚠️  Rate limit — rotating key (attempt {retry_count + 1})")
+                    self._rotate_key()
+                    time.sleep(2)
+                    return self.process_input(user_input, retry_count + 1)
+                else:
+                    return "I'm experiencing high demand right now. Please try again in a moment."
             raise
 
-    # ------------------------------------------------------------------ #
-    #  Helpers                                                             #
-    # ------------------------------------------------------------------ #
+    def _try_execute_action(self, text: str):
+        """Try to parse and execute a JSON action from model response"""
+        try:
+            # Find JSON block in response
+            start = text.find('{')
+            end = text.rfind('}') + 1
+            if start == -1 or end == 0:
+                return None
 
-    def _extract_text(self, response) -> str:
-        """Pull plain text out of a Gemini response"""
-        try:
-            return response.text
-        except Exception:
-            pass
-        try:
-            for part in response.candidates[0].content.parts:
-                if hasattr(part, 'text') and part.text:
-                    return part.text
-        except Exception:
-            pass
-        return "I'm sorry, I couldn't generate a response. Please try again."
+            json_str = text[start:end]
+            action = json.loads(json_str)
+            action_name = action.get('action')
+
+            if action_name == 'add_todo':
+                return self.tools.add_todo(
+                    task=action.get('task', ''),
+                    priority=action.get('priority', 'medium')
+                )
+            elif action_name == 'list_todos':
+                return self.tools.list_todos(
+                    filter_completed=action.get('filter_completed')
+                )
+            elif action_name == 'update_todo':
+                return self.tools.update_todo(
+                    todo_id=int(action.get('todo_id')),
+                    task=action.get('task'),
+                    priority=action.get('priority'),
+                    completed=action.get('completed')
+                )
+            elif action_name == 'delete_todo':
+                return self.tools.delete_todo(
+                    todo_id=int(action.get('todo_id'))
+                )
+        except Exception as e:
+            print(f"Action parse error: {e}")
+        return None
 
     def _store_if_important(self, user_input: str, response: str):
         important_keywords = ['remember', 'recall', 'told you', 'said', 'add',
