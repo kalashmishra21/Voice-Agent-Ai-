@@ -8,35 +8,27 @@ from memory import MemorySystem
 
 load_dotenv()
 
-SYSTEM_PROMPT = """You are a helpful AI assistant that manages a To-Do list and remembers conversations.
+SYSTEM_PROMPT = """You are a helpful AI assistant that manages a To-Do list.
 
-When the user wants to manage todos, respond with a JSON action block like this:
-{"action": "add_todo", "task": "buy groceries", "priority": "medium"}
-{"action": "list_todos"}
-{"action": "list_todos", "filter_completed": false}
-{"action": "update_todo", "todo_id": 1, "completed": true}
-{"action": "delete_todo", "todo_id": 2}
+IMPORTANT: For todo actions, respond with ONLY a JSON object. For conversation, respond normally.
 
-For normal conversation, just reply naturally without any JSON.
+Todo JSON formats:
+- Add task: {"action":"add_todo","task":"task name","priority":"medium"}
+- List all: {"action":"list_todos"}
+- List pending: {"action":"list_todos","filter_completed":false}
+- Complete task: {"action":"update_todo","todo_id":1,"completed":true}
+- Delete task: {"action":"delete_todo","todo_id":2}
 
-Rules:
-- Use add_todo when user wants to add/create a task
-- Use list_todos when user wants to see tasks
-- Use update_todo when user wants to complete/mark/update a task
-- Use delete_todo when user wants to delete/remove a task
-- For everything else, just chat normally
-- Be friendly and concise
-- After a tool action, confirm what was done in one sentence"""
+Priority can be: low, medium, high
+For greetings, questions, memory recall — just reply in plain text. Keep replies short."""
 
 
 class VoiceAgent:
     def __init__(self):
         api_keys_str = os.getenv('GOOGLE_API_KEYS', '')
         self.api_keys = [k.strip() for k in api_keys_str.split(',') if k.strip()]
-
         if not self.api_keys:
             raise ValueError("No API keys found. Set GOOGLE_API_KEYS in backend/.env")
-
         self.current_key_index = 0
         self.tools = TodoTools()
         self.memory = MemorySystem()
@@ -57,79 +49,102 @@ class VoiceAgent:
 
     def process_input(self, user_input: str, retry_count: int = 0) -> str:
         try:
-            context = self.memory.get_context_summary()
-            prompt = f"{context}\n\nUser: {user_input}"
+            # Build minimal prompt — less tokens = less quota used
+            recent = self.memory.get_recent_memories(2)
+            context = ""
+            if recent:
+                context = "Recent: " + " | ".join(
+                    f"User said: {m['user_input'][:40]}" for m in recent
+                ) + "\n"
 
+            prompt = f"{context}User: {user_input}"
             response = self.model.generate_content(prompt)
-            response_text = response.text.strip()
+            text = response.text.strip()
 
-            # Check if model returned a JSON action
-            tool_result = self._try_execute_action(response_text)
-
-            if tool_result:
-                # Get a natural language response about the tool result
-                followup = self.model.generate_content(
-                    f"Tool result: {tool_result}\nUser asked: {user_input}\n"
-                    f"Give a short friendly confirmation in one sentence."
-                )
-                final = followup.text.strip()
+            # Try to parse as a tool action
+            action = self._parse_action(text)
+            if action:
+                result = self._execute_action(action)
+                # Build reply directly without a second API call
+                final = self._action_to_message(action, result)
             else:
-                final = response_text
+                final = text
 
             self._store_if_important(user_input, final)
             return final
 
         except Exception as e:
             err = str(e)
-            if ('429' in err or 'quota' in err.lower() or 'rate' in err.lower()):
-                if retry_count < len(self.api_keys):
+            if '429' in err or 'quota' in err.lower() or 'rate' in err.lower():
+                if retry_count < len(self.api_keys) - 1:
                     print(f"⚠️  Rate limit — rotating key (attempt {retry_count + 1})")
                     self._rotate_key()
                     time.sleep(2)
                     return self.process_input(user_input, retry_count + 1)
-                else:
-                    return "I'm experiencing high demand right now. Please try again in a moment."
+                return "⏳ Rate limit reached. Please wait a minute and try again."
+            print(f"Agent error: {err}")
             raise
 
-    def _try_execute_action(self, text: str):
-        """Try to parse and execute a JSON action from model response"""
+    def _parse_action(self, text: str):
+        """Extract JSON action from model response"""
         try:
-            # Find JSON block in response
             start = text.find('{')
             end = text.rfind('}') + 1
             if start == -1 or end == 0:
                 return None
+            action = json.loads(text[start:end])
+            if 'action' in action:
+                return action
+        except Exception:
+            pass
+        return None
 
-            json_str = text[start:end]
-            action = json.loads(json_str)
-            action_name = action.get('action')
-
-            if action_name == 'add_todo':
+    def _execute_action(self, action: dict) -> str:
+        name = action.get('action')
+        try:
+            if name == 'add_todo':
                 return self.tools.add_todo(
                     task=action.get('task', ''),
                     priority=action.get('priority', 'medium')
                 )
-            elif action_name == 'list_todos':
+            elif name == 'list_todos':
                 return self.tools.list_todos(
                     filter_completed=action.get('filter_completed')
                 )
-            elif action_name == 'update_todo':
+            elif name == 'update_todo':
                 return self.tools.update_todo(
-                    todo_id=int(action.get('todo_id')),
+                    todo_id=int(action['todo_id']),
                     task=action.get('task'),
                     priority=action.get('priority'),
                     completed=action.get('completed')
                 )
-            elif action_name == 'delete_todo':
-                return self.tools.delete_todo(
-                    todo_id=int(action.get('todo_id'))
-                )
+            elif name == 'delete_todo':
+                return self.tools.delete_todo(todo_id=int(action['todo_id']))
         except Exception as e:
-            print(f"Action parse error: {e}")
-        return None
+            return f"Error: {e}"
+        return "Unknown action."
+
+    def _action_to_message(self, action: dict, result: str) -> str:
+        """Convert tool result to a friendly message — no extra API call needed"""
+        name = action.get('action', '')
+        if name == 'add_todo':
+            return f"✅ Added: \"{action.get('task')}\" ({action.get('priority','medium')} priority)"
+        elif name == 'list_todos':
+            if 'No todos' in result or 'No matching' in result:
+                return "📋 You have no todos yet!"
+            return f"📋 Here are your todos:\n{result}"
+        elif name == 'update_todo':
+            completed = action.get('completed')
+            if completed is True:
+                return f"✅ Marked todo #{action.get('todo_id')} as complete!"
+            elif completed is False:
+                return f"🔄 Marked todo #{action.get('todo_id')} as pending."
+            return f"✏️ Updated todo #{action.get('todo_id')}."
+        elif name == 'delete_todo':
+            return f"🗑️ Deleted todo #{action.get('todo_id')}."
+        return result
 
     def _store_if_important(self, user_input: str, response: str):
-        important_keywords = ['remember', 'recall', 'told you', 'said', 'add',
-                              'delete', 'important', 'note', 'remind']
-        importance = 'high' if any(k in user_input.lower() for k in important_keywords) else 'medium'
+        keywords = ['remember', 'recall', 'told you', 'add', 'delete', 'important', 'remind']
+        importance = 'high' if any(k in user_input.lower() for k in keywords) else 'medium'
         self.memory.add_memory(user_input, response, importance=importance)
